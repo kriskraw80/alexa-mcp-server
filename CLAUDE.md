@@ -4,56 +4,34 @@ MCP (Model Context Protocol) server that lets Claude control Amazon Alexa device
 
 ## Project Layout
 
-```
-Alexa MCP/
-├── src/
-│   ├── index.ts            # Main MCP server (stdio transport, registers all tools)
-│   ├── alexa-web-client.ts # Unofficial cookie-based Alexa web API client (device control)
-│   ├── alexa-client.ts     # Official Alexa API client (OAuth, currently profile-only scope)
-│   ├── auth.ts             # CLI auth tool (OAuth flow + proxy cookie capture)
-│   ├── cookie-auth.ts      # Proxy-based Amazon login for automatic cookie capture
-│   └── config.ts           # Config management (~/.alexa-mcp/config.json)
-├── package.json
-├── tsconfig.json
-├── README.md
-├── LICENSE (MIT)
-└── PRIVACY.md
-```
+- `src/index.ts` - MCP server (stdio), registers the 22 tools with titles and safety annotations
+- `src/alexa-web-client.ts` - client for Amazon's unofficial Alexa web API
+- `src/sign-in.ts` - opens Amazon's sign-in page in a temporary Chrome/Edge profile and reads the session cookies over DevTools
+- `src/session-store.ts` - saves the session in `~/.alexa-mcp/session.json` (DPAPI on Windows, Keychain key on macOS, 0600 file on Linux); `ALEXA_MCP_HOME` overrides the folder
+- `src/auth.ts` - `alexa-mcp-auth` command: sign-in by default, `--oauth` for the optional developer OAuth (port 3000)
+- `src/alexa-client.ts`, `src/config.ts` - official API client, used only by the OAuth mode
+- `plugin/` - the Claude plugin `voice-home-control`; `plugin/server/index.mjs` is generated, never edit it
+- `.claude-plugin/marketplace.json` - marketplace `kriskraw-tools`, so the repo itself can be added as a marketplace
+- `server.json` - MCP Registry entry
 
-## Build & Run
+## Build & Test
 
 ```bash
 npm install
-npm run build        # tsc → dist/
-npm start            # run MCP server (stdio)
-npm run auth         # run OAuth auth flow (ts-node)
+npm run build          # tsc -> dist/ (npm package)
+npm run build:plugin   # build + bundle into plugin/server/index.mjs
+claude plugin validate ./plugin --strict
 ```
 
-**Bins**: `alexa-mcp` (server), `alexa-mcp-auth` (auth CLI)
+Bump the version in `package.json`, `server.json`, `plugin/.claude-plugin/plugin.json` and `src/index.ts` together. Needs Node 22+.
 
-## Architecture — Dual API Approach
+## Fresh data only
 
-**Official API (OAuth)** — `alexa-client.ts`
-- Login with Amazon (LWA) OAuth 2.0
-- Currently limited to `profile` scope (Alexa-specific scopes like `alexa::household:lists:read` require a fully deployed Custom Skill with Lambda backend)
-- Tokens stored in `~/.alexa-mcp/config.json`
-- LWA Security Profile: "Voice Assistant MCP Bridge"
+Never cache or save Amazon data (devices, lists, reminders, routines). Every tool call fetches it again, and the server instructions tell Claude not to reuse earlier results. Only the sign-in session is saved.
 
-**Unofficial Web API (cookies)** — `alexa-web-client.ts`
-- Cookie-based auth against `alexa.amazon.com` (same approach as Home Assistant / alexa-remote2)
-- Used for: device discovery, device control, media playback, announcements, TTS, smart home control, lists, reminders, timers, routines
-- Cookies stored in `~/.alexa-mcp/cookies.json`
-- Auth via `alexa-mcp-auth --cookies` (opens Amazon-orange landing page at localhost:3000, launches Chrome via CDP to Amazon login, captures cookies automatically)
+## How sign-in works
 
-**The MCP server (`index.ts`) uses the web client** for all tools because Amazon has no official API for controlling Alexa devices from external third-party apps.
-
-## Auth Flow
-
-1. `alexa-mcp-auth` — OAuth flow: starts Express on port 3000, opens Amazon login, exchanges code for tokens
-2. `alexa-mcp-auth --cookies` — CDP-based capture: starts a local server on port 3000 showing an Amazon-orange styled landing page with "Sign in with Amazon" button. Clicking it launches Chrome (via `--remote-debugging-port=9222`) to Amazon's real login page. User signs in normally. The server monitors Chrome via DevTools Protocol, detects navigation to alexa.amazon.com, then calls `Network.getAllCookies` to capture all cookies (including httpOnly: `at-main`, `sess-at-main`, `session-token`, `sst-main`). Requires Chrome (or set `CHROME_PATH`). Depends on `ws` package for WebSocket CDP communication.
-
-**OAuth callback URL**: `http://localhost:3000/callback`
-**Cookie capture URL**: `http://localhost:3000`
+Any tool call without a valid session opens the sign-in window and returns at once; the user signs in and asks again. The window stays up to 10 minutes and its temporary profile is deleted afterwards. A plain-text `cookies.json` from 1.0.x is converted on first use.
 
 ## Amazon Developer Console
 
@@ -63,41 +41,26 @@ npm run auth         # run OAuth auth flow (ts-node)
 - Skill Messaging Client Id: `amzn1.application-oa2-client.b951ce2dfb1a4954b00acb63e481b83b`
 - "Send Alexa Events" permission enabled on the skill
 
-## MCP Tools (registered in index.ts)
+## Distribution
 
-| Tool | Description |
-|------|-------------|
-| list_devices | List Echo devices |
-| list_smart_home_devices | List smart home devices (lights, plugs, etc.) |
-| get_device_state | Get playback state of an Echo |
-| control_smart_home | Control smart home device (on/off, brightness, color) |
-| set_volume | Set Echo volume (0-100) |
-| media_control | Play/pause/stop/next/previous |
-| announce | Announce text on Echo devices |
-| speak | TTS on a specific Echo |
-| get_lists / get_list_items / add_list_item / delete_list_item | Shopping & to-do lists |
-| get_reminders / create_reminder / delete_reminder | Reminders |
-| get_timers / create_timer | Timers |
-| get_routines / trigger_routine | Alexa routines |
-
-## Key Dependencies
-
-- `@modelcontextprotocol/sdk ^1.12.1` — MCP protocol
-- `express ^5.1.0` — local auth server
-- `open ^10.1.2` — open browser for auth
-- `ws ^8.x` — WebSocket client for Chrome DevTools Protocol
-- `zod ^3.24.4` — schema validation
-- TypeScript 5.8, ES2022 target, Node16 modules
-
-## Deployment Plan
-
-1. Publish to npm as `alexa-mcp-server`
-2. Submit PR to `github.com/anthropics/mcp-registry`
+- **npm**: published as `alexa-mcp-server@1.0.2` (public, npm user `kriskraw`); 1.0.2 is broken (wrong README, `npx alexa-mcp-server` fails), 1.1.0 is built but not published
+- **GitHub**: [https://github.com/kriskraw80/alexa-mcp-server](https://github.com/kriskraw80/alexa-mcp-server) (private)
+- **MCP Registry**: published as `io.github.kriskraw80/alexa-mcp-server` at [https://registry.modelcontextprotocol.io](https://registry.modelcontextprotocol.io)
+- **Anthropic directory (claude.ai connectors)**: NOT listed. Submit at [https://claude.ai/directory/manage](https://claude.ai/directory/manage). Rules ([policy](https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy), [connector submission](https://claude.com/docs/connectors/building/submission), [plugin submission](https://claude.com/docs/plugins/submit)):
+  - Policy 3.F: developers must verify they own or control any API endpoint the software connects to. Amazon's private Alexa API does not meet this; the pages do not mention unofficial APIs or cookie auth by name.
+  - Remote servers that need sign-in must use OAuth 2.0. Local (stdio) servers cannot be submitted alone or as MCPB, only inside a plugin ("Plugin bundle", GitHub repo, public by listing time).
+  - Every tool needs a title and a `readOnlyHint` or `destructiveHint` annotation.
+  - A plugin name that matches a known brand is held for a reviewer, and `mcp`/`claude` are reserved, hence `voice-home-control`. The bundle is over 256 KiB, which also means a reviewer hold.
+  - The plugin runs in Claude Code, the desktop Code tab and local Cowork; not desktop Chat, claude.ai web or mobile.
+- **alexa.kriskraw.com**: DNS points at the house (alias of kriskraw.com); nothing is deployed and server1 has no nginx block for it.
 
 ## Gotchas
 
+- `at-main` and the other captured cookies are httpOnly, so a web page cannot read them; a hosted version would need users to hand over their full Amazon session
+
 - Amazon's official Alexa APIs are designed for the Alexa ecosystem to control third-party devices, NOT for third parties to control Alexa — all community tools use unofficial cookie-based approaches
 - Alexa-specific OAuth scopes (`alexa::household:lists:read`, etc.) require a Custom Skill + Lambda; they fail with "unknown scope" on a plain LWA Security Profile
-- The web API cookies expire periodically; users need to re-run `--cookies` when they get 401/403
 - Security Profile names cannot contain "Alexa" or "Amazon" (reserved keywords)
-- Port 3000 must be free for the auth flow
+- Port 3000 must be free for `alexa-mcp-auth --oauth`
+- Smart home devices come from `/nexus/v1/graphql` and lists from `www.amazon.com/alexashoppinglists/api/v2`; the old `/api/phoenix` list and `/api/namedLists` no longer answer
+- Unzipping `mcp-publisher` in this folder overwrites README.md and LICENSE

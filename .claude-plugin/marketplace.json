@@ -1,0 +1,8 @@
+{
+  "name": "kriskraw-tools",
+  "owner": { "name": "kriskraw80" },
+  "description": "Claude plugins by kriskraw80",
+  "plugins": [
+    { "name": "voice-home-control", "source": "./plugin", "description": "Control your Amazon Alexa devices from Claude" }
+  ]
+}

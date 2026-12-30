@@ -20,54 +20,32 @@ An MCP (Model Context Protocol) server that lets Claude AI control your Amazon A
 
 ## Prerequisites
 
-- Node.js 18 or later
-- An Amazon account with Alexa devices
-- A web browser (for authentication)
+- Node.js 22 or later
+- Google Chrome or Microsoft Edge, for signing in
+- An Amazon.com (United States) account with Alexa devices
 
 ## Setup
 
-### 1. Install
+Add the server to Claude Code:
 
 ```bash
-npm install -g alexa-mcp-server
+claude mcp add alexa -- npx -y alexa-mcp-server
 ```
 
-### 2. Authenticate
-
-This server uses session cookies from alexa.amazon.com to control your Alexa devices (the same approach used by Home Assistant and other community tools — Amazon does not offer an official API for external device control).
-
-```bash
-alexa-mcp-auth --cookies
-```
-
-This opens a page with a **Sign in with Amazon** button. Click it, and a Chrome window opens to Amazon's real sign-in page. Sign in normally — your cookies are captured automatically. No DevTools or manual copy-pasting required.
-
-**Requirements**: Google Chrome must be installed. You can set a custom path with `CHROME_PATH` environment variable.
-
-Your cookies are saved to `~/.alexa-mcp/cookies.json`.
-
-### 3. Add to Claude
-
-#### Claude Desktop
-
-Add to your Claude Desktop config (`claude_desktop_config.json`):
+Or add it to the Claude desktop app's `claude_desktop_config.json`:
 
 ```json
 {
   "mcpServers": {
     "alexa": {
       "command": "npx",
-      "args": ["alexa-mcp-server"]
+      "args": ["-y", "alexa-mcp-server"]
     }
   }
 }
 ```
 
-#### Claude Code
-
-```bash
-claude mcp add alexa -- npx alexa-mcp-server
-```
+Then ask Claude "What Alexa devices do I have?" A browser window opens on Amazon's own sign-in page. Sign in, the window closes by itself, and you can ask again. The same window opens again whenever Amazon ends the session.
 
 ## Usage Examples
 
@@ -85,31 +63,12 @@ Once connected, you can ask Claude things like:
 - "Pause the music on my living room Echo"
 - "Set the volume to 30 on the office Echo"
 
-## Re-authentication
-
-Amazon session cookies expire periodically. When you get authentication errors, re-run:
-
-```bash
-alexa-mcp-auth --cookies
-```
-
-## Optional: OAuth Setup
-
-For future official API features (when Amazon adds them), you can also set up OAuth:
-
-1. Go to the [Login with Amazon Console](https://developer.amazon.com/loginwithamazon/console/site/lwa/overview.html)
-2. Create a Security Profile
-3. Under Web Settings, add:
-   - **Allowed Origins**: `http://localhost:3000`
-   - **Allowed Return URLs**: `http://localhost:3000/callback`
-4. Run: `alexa-mcp-auth --client-id YOUR_ID --client-secret YOUR_SECRET`
-
 ## Security
 
-- Your session cookies are stored **locally** on your machine in `~/.alexa-mcp/cookies.json`
-- No data is sent to any third-party servers — only to Amazon's Alexa service
-- The auth server runs locally on port 3000 and shuts down after capturing cookies
-- You can clear your session at any time by deleting `~/.alexa-mcp/cookies.json`
+- Sign-in happens on Amazon's own page. This software never sees your password.
+- Your Amazon session cookies are saved only on your computer, in `~/.alexa-mcp/session.json`. They give access to your Amazon account, so protect them like a password. They are encrypted on Windows and macOS. On Linux the file is readable only by your user account.
+- Requests go only to Amazon. See [PRIVACY.md](PRIVACY.md).
+- Ask Claude to sign out of Alexa to delete the saved session.
 
 ## API Stability
 
@@ -126,6 +85,8 @@ This server uses Amazon's unofficial web API endpoints at `alexa.amazon.com` —
 - Volume control
 - Announcements & TTS
 - Routines
+
+This is an independent project. It is not made, endorsed or supported by Amazon.
 
 ## License
 

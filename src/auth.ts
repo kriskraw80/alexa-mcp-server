@@ -11,8 +11,7 @@ import {
   saveConfig,
   getConfigDir,
 } from "./config.js";
-import { saveCookies } from "./alexa-web-client.js";
-import { startCookieCapture } from "./cookie-auth.js";
+import { startSignIn } from "./sign-in.js";
 
 async function main() {
   const args = process.argv.slice(2);
@@ -22,16 +21,12 @@ async function main() {
 Alexa MCP Server - Authentication Setup
 
 Usage:
-  alexa-mcp-auth --cookies          Capture Alexa session cookies (recommended)
-  alexa-mcp-auth                    Interactive OAuth setup
+  alexa-mcp-auth                    Sign in to Amazon in a browser window
+  alexa-mcp-auth --oauth            Optional developer OAuth setup
   alexa-mcp-auth --client-id ID --client-secret SECRET
                                     Non-interactive OAuth setup
 
-Cookie Auth (recommended — enables device control):
-  1. Run: alexa-mcp-auth --cookies
-  2. Sign in at alexa.amazon.com in a separate tab
-  3. Copy cookies from DevTools and paste into the form
-  4. Done! Cookies saved to ~/.alexa-mcp/cookies.json
+Your Amazon session is saved only on this computer, in ~/.alexa-mcp.
 
 OAuth Setup (optional — for future official API features):
   1. Go to https://developer.amazon.com/loginwithamazon/console/site/lwa/overview.html
@@ -44,6 +39,13 @@ OAuth Setup (optional — for future official API features):
   6. Done! Your tokens are saved to ~/.alexa-mcp/config.json
 `);
     process.exit(0);
+  }
+
+  if (!args.includes("--oauth") && !args.includes("--client-id")) {
+    console.log("Opening Amazon's sign-in page. The window closes by itself when you are done.");
+    await startSignIn();
+    console.log("Signed in. You can now use Alexa from Claude.");
+    return;
   }
 
   let clientId = "";
@@ -82,11 +84,6 @@ OAuth Setup (optional — for future official API features):
       );
       rl.close();
     }
-  }
-
-  if (args.includes("--cookies")) {
-    await cookieAuth();
-    return;
   }
 
   if (!clientId || !clientSecret) {
@@ -205,10 +202,6 @@ OAuth Setup (optional — for future official API features):
       process.exit(1);
     }
   });
-}
-
-async function cookieAuth() {
-  await startCookieCapture(3000);
 }
 
 main().catch((err) => {

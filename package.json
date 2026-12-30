@@ -1,9 +1,11 @@
 {
   "name": "alexa-mcp-server",
-  "version": "1.0.0",
+  "mcpName": "io.github.kriskraw80/alexa-mcp-server",
+  "version": "1.1.0",
   "description": "MCP server for controlling Amazon Alexa devices and services through Claude AI",
   "main": "dist/index.js",
   "bin": {
+    "alexa-mcp-server": "dist/index.js",
     "alexa-mcp": "dist/index.js",
     "alexa-mcp-auth": "dist/auth.js"
   },
@@ -11,7 +13,8 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "dev": "ts-node src/index.ts",
-    "auth": "ts-node src/auth.ts"
+    "auth": "ts-node src/auth.ts",
+    "build:plugin": "npm run build && esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --outfile=plugin/server/index.mjs"
   },
   "keywords": [
     "mcp",
@@ -31,25 +34,24 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",
     "express": "^5.1.0",
-    "node-fetch": "^3.3.2",
     "open": "^10.1.2",
-    "ws": "^8.23.4",
     "zod": "^3.24.4"
   },
   "devDependencies": {
     "@types/express": "^5.0.2",
     "@types/node": "^22.15.21",
-    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
     "ts-node": "^10.9.2",
     "typescript": "^5.8.3"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=22"
   },
   "files": [
     "dist",
     "README.md",
     "LICENSE",
     "PRIVACY.md"
-  ]
+  ],
+  "type": "module"
 }

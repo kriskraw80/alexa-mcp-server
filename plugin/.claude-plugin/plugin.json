@@ -1,0 +1,13 @@
+{
+  "name": "voice-home-control",
+  "version": "1.1.0",
+  "description": "Control your Amazon Alexa devices from Claude: Echo speakers, smart home, lists, reminders, timers and routines. Independent project, not affiliated with Amazon.",
+  "author": { "name": "kriskraw80" },
+  "homepage": "https://github.com/kriskraw80/alexa-mcp-server",
+  "repository": "https://github.com/kriskraw80/alexa-mcp-server",
+  "license": "MIT",
+  "icon": "./icon.png",
+  "documentationUrl": "https://github.com/kriskraw80/alexa-mcp-server/blob/master/plugin/README.md",
+  "supportUrl": "https://github.com/kriskraw80/alexa-mcp-server/issues",
+  "privacyPolicyUrl": "https://github.com/kriskraw80/alexa-mcp-server/blob/master/PRIVACY.md"
+}

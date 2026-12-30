@@ -3,409 +3,382 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
-import { AlexaWebClient } from "./alexa-web-client.js";
+import { AlexaWebClient, MEDIA_COMMANDS, SignInRequiredError } from "./alexa-web-client.js";
+import { deleteSession, loadSession } from "./session-store.js";
+import { closeSignInWindow, getSignInStatus, startSignIn } from "./sign-in.js";
 
-let webClient: AlexaWebClient;
-
-function getClient(): AlexaWebClient {
-  if (!webClient) {
-    webClient = new AlexaWebClient();
+const server = new McpServer(
+  { name: "alexa-mcp-server", version: "1.1.0" },
+  {
+    instructions:
+      "Devices, smart home devices, lists, reminders, timers, routines and playback change outside this chat. For each new " +
+      "user request, call the matching list or get tool again instead of reusing results from earlier in the conversation, " +
+      "and do not save those results to files or memory.",
   }
-  return webClient;
-}
+);
 
-function formatResult(data: unknown): string {
-  return JSON.stringify(data, null, 2);
-}
+const READ = { readOnlyHint: true, openWorldHint: true };
+const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
+const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, openWorldHint: true };
 
-function errorResponse(err: unknown) {
-  return {
-    content: [
-      {
-        type: "text" as const,
-        text: `Error: ${err instanceof Error ? err.message : String(err)}`,
-      },
-    ],
-    isError: true,
-  };
-}
+const SIGN_IN_OPENED =
+  "A browser window has opened on Amazon's own sign-in page. Ask the user to sign in there. The window closes by itself " +
+  "when sign-in is finished, then try the request again. The Amazon password is never seen by this server. The resulting " +
+  "Amazon session is saved only on this computer and sent only to Amazon.";
 
-const server = new McpServer({
-  name: "alexa-mcp-server",
-  version: "1.0.0",
+const text = (value: unknown) => ({
+  content: [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }],
 });
 
-// ── Device Discovery & State ──
+const failure = (message: string) => ({ ...text(message), isError: true });
 
-server.tool(
+async function openSignIn() {
+  if (getSignInStatus().state === "waiting") {
+    return text("The Amazon sign-in window is already open. Ask the user to finish signing in there, then try again.");
+  }
+  const finished = startSignIn();
+  // Give an immediate problem, such as no browser being installed, a moment to surface.
+  const problem = await Promise.race([
+    finished.then(
+      () => null,
+      (error: Error) => error.message
+    ),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500)),
+  ]);
+  return problem ? failure(problem) : text(SIGN_IN_OPENED);
+}
+
+async function withAlexa(action: (client: AlexaWebClient) => Promise<unknown>) {
+  try {
+    const session = loadSession();
+    if (!session) return await openSignIn();
+    return text(await action(new AlexaWebClient(session)));
+  } catch (error) {
+    if (error instanceof SignInRequiredError) return openSignIn();
+    return failure(error instanceof Error ? error.message : String(error));
+  }
+}
+
+const serial = z.string().describe("The Echo's serial number, from list_devices");
+
+server.registerTool(
+  "sign_in",
+  {
+    title: "Sign in to Amazon",
+    description:
+      "Open Amazon's sign-in page in a browser window to connect the user's Alexa account. Use on first setup or to switch accounts.",
+    annotations: WRITE,
+  },
+  openSignIn
+);
+
+server.registerTool(
+  "sign_in_status",
+  {
+    title: "Check Amazon sign-in",
+    description: "Check whether an Amazon account is connected and whether a sign-in window is still open.",
+    annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  async () => {
+    const status = getSignInStatus();
+    if (status.state === "waiting") return text("Waiting for the user to finish signing in.");
+    if (status.state === "failed") return text(`Sign-in did not finish: ${status.reason}`);
+    return text(loadSession() ? "An Amazon sign-in is saved on this computer." : "Not signed in.");
+  }
+);
+
+server.registerTool(
+  "sign_out",
+  {
+    title: "Sign out of Amazon",
+    description: "Delete the Amazon session saved on this computer.",
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+  },
+  async () => {
+    deleteSession();
+    return text("The saved Amazon session was deleted from this computer.");
+  }
+);
+
+server.registerTool(
   "list_devices",
-  "List all Alexa-connected Echo devices and smart home devices",
-  {},
-  async () => {
-    try {
-      const devices = await getClient().getDevices();
-      const summary = devices.map((d: any) => ({
-        name: d.accountName,
-        serialNumber: d.serialNumber,
-        deviceType: d.deviceType,
-        deviceFamily: d.deviceFamily,
-        online: d.online,
-        capabilities: d.capabilities,
-      }));
-      return { content: [{ type: "text", text: formatResult(summary) }] };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  {
+    title: "List Echo devices",
+    description: "List the user's Echo devices with the serial numbers other tools need.",
+    annotations: READ,
+  },
+  () =>
+    withAlexa(async (client) =>
+      (await client.getDevices()).map((device) => ({
+        name: device.accountName,
+        serialNumber: device.serialNumber,
+        deviceType: device.deviceType,
+        deviceFamily: device.deviceFamily,
+        online: device.online,
+      }))
+    )
 );
 
-server.tool(
-  "list_smart_home_devices",
-  "List all smart home devices (lights, plugs, thermostats, etc.)",
-  {},
-  async () => {
-    try {
-      const result = await getClient().getSmartHomeDevices();
-      return { content: [{ type: "text", text: formatResult(result) }] };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
-);
-
-server.tool(
+server.registerTool(
   "get_device_state",
-  "Get the current playback state of an Echo device",
   {
-    serial_number: z.string().describe("The device serial number"),
-    device_type: z.string().describe("The device type"),
+    title: "Get playback state",
+    description: "Get what an Echo device is currently playing.",
+    inputSchema: { serial_number: serial, device_type: z.string().describe("The device type, from list_devices") },
+    annotations: READ,
   },
-  async ({ serial_number, device_type }) => {
-    try {
-      const result = await getClient().getDeviceState(serial_number, device_type);
-      return { content: [{ type: "text", text: formatResult(result) }] };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  ({ serial_number, device_type }) => withAlexa((client) => client.getDeviceState(serial_number, device_type))
 );
 
-// ── Device Control ──
+server.registerTool(
+  "list_smart_home_devices",
+  {
+    title: "List smart home devices",
+    description: "List smart home devices (lights, plugs, switches) with the entity IDs and actions they support.",
+    annotations: READ,
+  },
+  () => withAlexa((client) => client.getSmartHomeDevices())
+);
 
-server.tool(
+server.registerTool(
   "control_smart_home",
-  "Control a smart home device (turn on/off, set brightness, etc.)",
   {
-    entity_id: z.string().describe("The smart home device entity ID"),
-    action: z.string().describe("Action: turnOn, turnOff, setBrightness, setColor, setColorTemperature, lock, unlock"),
-    parameters: z.record(z.any()).optional().describe("Additional parameters (e.g. {brightness: 50})"),
+    title: "Control a smart home device",
+    description: "Turn a smart home device on or off, or set a light's brightness or color.",
+    inputSchema: {
+      entity_id: z.string().describe("The entity ID, from list_smart_home_devices"),
+      action: z.enum(["turnOn", "turnOff", "setBrightness", "setColor", "setColorTemperature"]),
+      brightness: z.number().int().min(0).max(100).optional().describe("Required for setBrightness"),
+      color: z.string().optional().describe("Required for setColor and setColorTemperature, such as blue or warm_white"),
+    },
+    annotations: DESTRUCTIVE,
   },
-  async ({ entity_id, action, parameters }) => {
-    try {
-      const result = await getClient().controlSmartHome(entity_id, action, parameters);
-      return {
-        content: [{ type: "text", text: `Smart home command sent: ${action}\n${formatResult(result)}` }],
-      };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  ({ entity_id, action, brightness, color }) =>
+    withAlexa(async (client) => {
+      const parameters: { action: string } & Record<string, unknown> = { action };
+      const colorName = color?.trim().toLowerCase().replace(/\s+/g, "_");
+      if (action === "setBrightness") {
+        if (brightness === undefined) throw new Error("setBrightness needs a brightness from 0 to 100.");
+        parameters["brightness"] = brightness;
+      } else if (action === "setColor" || action === "setColorTemperature") {
+        if (!colorName) throw new Error(`${action} needs a color name.`);
+        parameters[action === "setColor" ? "colorName" : "colorTemperatureName"] = colorName;
+      }
+      await client.controlSmartHome(entity_id, parameters);
+      return `Sent ${action}.`;
+    })
 );
 
-server.tool(
+server.registerTool(
   "set_volume",
-  "Set the volume on an Echo device (0-100)",
   {
-    serial_number: z.string().describe("The device serial number"),
-    device_type: z.string().describe("The device type"),
-    volume: z.number().min(0).max(100).describe("Volume level (0-100)"),
+    title: "Set Echo volume",
+    description: "Set the volume of an Echo device.",
+    inputSchema: { serial_number: serial, volume: z.number().int().min(0).max(100) },
+    annotations: WRITE,
   },
-  async ({ serial_number, device_type, volume }) => {
-    try {
-      const result = await getClient().setVolume(serial_number, device_type, volume);
-      return {
-        content: [{ type: "text", text: `Volume set to ${volume}.\n${formatResult(result)}` }],
-      };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  ({ serial_number, volume }) =>
+    withAlexa(async (client) => {
+      await client.setVolume(serial_number, volume);
+      return `Volume set to ${volume}.`;
+    })
 );
 
-// ── Media Playback ──
-
-server.tool(
+server.registerTool(
   "media_control",
-  "Control media playback on an Echo device (play, pause, stop, next, previous)",
   {
-    serial_number: z.string().describe("The device serial number"),
-    device_type: z.string().describe("The device type"),
-    command: z.enum(["PlayCommand", "PauseCommand", "StopCommand", "NextCommand", "PreviousCommand", "ShuffleCommand", "RepeatCommand"])
-      .describe("Playback command"),
+    title: "Control playback",
+    description: "Control what is playing on an Echo device.",
+    inputSchema: {
+      serial_number: serial,
+      command: z.enum(["stop", ...(Object.keys(MEDIA_COMMANDS) as Array<keyof typeof MEDIA_COMMANDS>)]),
+    },
+    annotations: WRITE,
   },
-  async ({ serial_number, device_type, command }) => {
-    try {
-      const result = await getClient().sendCommand(serial_number, device_type, command);
-      return {
-        content: [{ type: "text", text: `Media command sent: ${command}\n${formatResult(result)}` }],
-      };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  ({ serial_number, command }) =>
+    withAlexa(async (client) => {
+      if (command === "stop") await client.stop(serial_number);
+      else await client.mediaCommand(serial_number, command);
+      return `Sent ${command}.`;
+    })
 );
 
-// ── Announcements ──
-
-server.tool(
+server.registerTool(
   "announce",
-  "Make an announcement on Echo devices (speaks text aloud)",
   {
-    serial_number: z.string().describe("The Echo device serial number"),
-    device_type: z.string().describe("The device type"),
-    text: z.string().describe("The text to announce"),
-    all_devices: z.boolean().default(false).describe("Announce on all devices"),
+    title: "Make an announcement",
+    description: "Announce text out loud, with a chime, on one Echo device or on every online Echo.",
+    inputSchema: {
+      text: z.string().min(1).describe("What to announce"),
+      serial_number: serial.optional(),
+      all_devices: z.boolean().default(false).describe("Announce on every online Echo"),
+    },
+    annotations: WRITE,
   },
-  async ({ serial_number, device_type, text, all_devices }) => {
-    try {
-      const result = await getClient().announce(serial_number, device_type, text, all_devices);
-      return {
-        content: [{ type: "text", text: `Announcement sent: "${text}"\n${formatResult(result)}` }],
-      };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  ({ text: message, serial_number, all_devices }) =>
+    withAlexa(async (client) => {
+      if (!all_devices && !serial_number) throw new Error("Give a serial_number, or set all_devices to true.");
+      return `Announced on: ${(await client.announce(message, all_devices ? undefined : serial_number)).join(", ")}`;
+    })
 );
 
-server.tool(
+server.registerTool(
   "speak",
-  "Make an Echo device speak text (text-to-speech)",
   {
-    serial_number: z.string().describe("The Echo device serial number"),
-    device_type: z.string().describe("The device type"),
-    text: z.string().describe("The text to speak"),
+    title: "Speak on an Echo",
+    description: "Make one Echo device say text out loud.",
+    inputSchema: { serial_number: serial, text: z.string().min(1).describe("What to say") },
+    annotations: WRITE,
   },
-  async ({ serial_number, device_type, text }) => {
-    try {
-      const result = await getClient().speakOnDevice(serial_number, device_type, text);
-      return {
-        content: [{ type: "text", text: `Speaking: "${text}"\n${formatResult(result)}` }],
-      };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  ({ serial_number, text: message }) =>
+    withAlexa(async (client) => {
+      await client.speak(serial_number, message);
+      return "Sent.";
+    })
 );
 
-// ── Shopping & To-Do Lists ──
-
-server.tool(
+server.registerTool(
   "get_lists",
-  "Get all Alexa lists (shopping list, to-do list, custom lists)",
-  {},
-  async () => {
-    try {
-      const result = await getClient().getLists();
-      return { content: [{ type: "text", text: formatResult(result) }] };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  {
+    title: "Get lists",
+    description: "Get the user's Alexa shopping, to-do and custom lists.",
+    annotations: READ,
+  },
+  () => withAlexa((client) => client.getLists())
 );
 
-server.tool(
+server.registerTool(
   "get_list_items",
-  "Get items from a specific list",
   {
-    list_id: z.string().describe("The list ID"),
+    title: "Get list items",
+    description: "Get every item on a list.",
+    inputSchema: { list_id: z.string().describe("The list ID, from get_lists") },
+    annotations: READ,
   },
-  async ({ list_id }) => {
-    try {
-      const result = await getClient().getListItems(list_id);
-      return { content: [{ type: "text", text: formatResult(result) }] };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  ({ list_id }) => withAlexa((client) => client.getListItems(list_id))
 );
 
-server.tool(
+server.registerTool(
   "add_list_item",
-  "Add an item to a list (shopping list, to-do list, etc.)",
   {
-    list_id: z.string().describe("The list ID"),
-    value: z.string().describe("The item text to add"),
+    title: "Add a list item",
+    description: "Add an item to a list.",
+    inputSchema: { list_id: z.string().describe("The list ID, from get_lists"), value: z.string().min(1) },
+    annotations: WRITE,
   },
-  async ({ list_id, value }) => {
-    try {
-      const result = await getClient().addListItem(list_id, value);
-      return {
-        content: [{ type: "text", text: `Added "${value}" to list.\n${formatResult(result)}` }],
-      };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  ({ list_id, value }) =>
+    withAlexa(async (client) => {
+      await client.addListItem(list_id, value);
+      return `Added "${value}".`;
+    })
 );
 
-server.tool(
+server.registerTool(
   "delete_list_item",
-  "Delete an item from a list",
   {
-    list_id: z.string().describe("The list ID"),
-    item_id: z.string().describe("The item ID to delete"),
+    title: "Delete a list item",
+    description: "Delete an item from a list.",
+    inputSchema: {
+      list_id: z.string().describe("The list ID, from get_lists"),
+      item_id: z.string().describe("The item ID, from get_list_items"),
+    },
+    annotations: DESTRUCTIVE,
   },
-  async ({ list_id, item_id }) => {
-    try {
-      const result = await getClient().deleteListItem(list_id, item_id);
-      return {
-        content: [{ type: "text", text: `Item deleted.\n${formatResult(result)}` }],
-      };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  ({ list_id, item_id }) =>
+    withAlexa(async (client) => {
+      await client.deleteListItem(list_id, item_id);
+      return "Item deleted.";
+    })
 );
 
-// ── Reminders ──
-
-server.tool(
+server.registerTool(
   "get_reminders",
-  "Get all reminders and notifications",
-  {},
-  async () => {
-    try {
-      const result = await getClient().getNotifications();
-      return { content: [{ type: "text", text: formatResult(result) }] };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  { title: "Get reminders", description: "Get the user's Alexa reminders.", annotations: READ },
+  () => withAlexa((client) => client.getNotifications("Reminder"))
 );
 
-server.tool(
+server.registerTool(
   "create_reminder",
-  "Create a new reminder on a specific Echo device",
   {
-    serial_number: z.string().describe("The Echo device serial number"),
-    device_type: z.string().describe("The device type"),
-    label: z.string().describe("Reminder text"),
-    date_time: z.string().describe("When to trigger (ISO 8601, e.g. 2024-12-25T09:00:00)"),
+    title: "Create a reminder",
+    description: "Create a one-time reminder on an Echo device.",
+    inputSchema: {
+      serial_number: serial,
+      label: z.string().min(1).describe("What to be reminded of"),
+      date_time: z.string().describe("Local date and time, such as 2027-01-15T09:00:00"),
+    },
+    annotations: WRITE,
   },
-  async ({ serial_number, device_type, label, date_time }) => {
-    try {
-      const result = await getClient().createReminder(serial_number, device_type, label, date_time);
-      return {
-        content: [{ type: "text", text: `Reminder created: "${label}" at ${date_time}\n${formatResult(result)}` }],
-      };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  ({ serial_number, label, date_time }) =>
+    withAlexa(async (client) => {
+      await client.createReminder(serial_number, label, date_time);
+      return `Reminder "${label}" set for ${date_time}.`;
+    })
 );
 
-server.tool(
+server.registerTool(
   "delete_reminder",
-  "Delete a reminder or notification",
   {
-    notification_id: z.string().describe("The notification/reminder ID"),
+    title: "Delete a reminder",
+    description: "Delete a reminder.",
+    inputSchema: { reminder_id: z.string().describe("The reminder ID, from get_reminders") },
+    annotations: DESTRUCTIVE,
   },
-  async ({ notification_id }) => {
-    try {
-      const result = await getClient().deleteNotification(notification_id);
-      return {
-        content: [{ type: "text", text: `Reminder deleted.\n${formatResult(result)}` }],
-      };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  ({ reminder_id }) =>
+    withAlexa(async (client) => {
+      await client.deleteReminder(reminder_id);
+      return "Reminder deleted.";
+    })
 );
 
-// ── Timers ──
-
-server.tool(
+server.registerTool(
   "get_timers",
-  "Get all active timers",
-  {},
-  async () => {
-    try {
-      const result = await getClient().getTimers();
-      return { content: [{ type: "text", text: formatResult(result) }] };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  { title: "Get timers", description: "Get the timers on the user's Echo devices.", annotations: READ },
+  () => withAlexa((client) => client.getNotifications("Timer"))
 );
 
-server.tool(
+server.registerTool(
   "create_timer",
-  "Create a new timer on a specific Echo device",
   {
-    serial_number: z.string().describe("The Echo device serial number"),
-    device_type: z.string().describe("The device type"),
-    duration_seconds: z.number().min(1).describe("Timer duration in seconds"),
-    label: z.string().optional().describe("Timer label"),
+    title: "Start a timer",
+    description: "Start a timer on an Echo device. The Echo confirms it out loud.",
+    inputSchema: {
+      serial_number: serial,
+      duration_seconds: z.number().int().min(1).max(86400),
+      label: z.string().optional().describe("A name for the timer, such as pasta"),
+    },
+    annotations: WRITE,
   },
-  async ({ serial_number, device_type, duration_seconds, label }) => {
-    try {
-      const result = await getClient().createTimer(serial_number, device_type, duration_seconds, label);
-      const minutes = Math.floor(duration_seconds / 60);
-      const seconds = duration_seconds % 60;
-      const timeStr = minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
-      return {
-        content: [{ type: "text", text: `Timer created for ${timeStr}${label ? ` (${label})` : ""}.\n${formatResult(result)}` }],
-      };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  ({ serial_number, duration_seconds, label }) =>
+    withAlexa(async (client) => {
+      await client.createTimer(serial_number, duration_seconds, label);
+      return `Asked the Echo to start a ${duration_seconds}-second timer.`;
+    })
 );
 
-// ── Routines ──
-
-server.tool(
+server.registerTool(
   "get_routines",
-  "List all Alexa routines",
-  {},
-  async () => {
-    try {
-      const result = await getClient().getRoutines();
-      return { content: [{ type: "text", text: formatResult(result) }] };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  { title: "Get routines", description: "List the user's Alexa routines.", annotations: READ },
+  () => withAlexa((client) => client.getRoutines())
 );
 
-server.tool(
+server.registerTool(
   "trigger_routine",
-  "Trigger/execute an Alexa routine by its automation ID",
   {
-    automation_id: z.string().describe("The routine automation ID"),
+    title: "Run a routine",
+    description: "Run an Alexa routine. A routine can do anything the user set it up to do, including controlling devices.",
+    inputSchema: { automation_id: z.string().describe("The automation ID, from get_routines") },
+    annotations: DESTRUCTIVE,
   },
-  async ({ automation_id }) => {
-    try {
-      const result = await getClient().triggerRoutine(automation_id);
-      return {
-        content: [{ type: "text", text: `Routine triggered.\n${formatResult(result)}` }],
-      };
-    } catch (err) {
-      return errorResponse(err);
-    }
-  }
+  ({ automation_id }) =>
+    withAlexa(async (client) => {
+      await client.triggerRoutine(automation_id);
+      return "Routine started.";
+    })
 );
 
-// ── Start Server ──
-
-async function main() {
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
-  console.error("Alexa MCP Server running on stdio");
-}
-
-main().catch((err) => {
-  console.error("Fatal error:", err);
-  process.exit(1);
+process.stdin.once("close", async () => {
+  await closeSignInWindow().catch(() => {});
+  setTimeout(() => process.exit(0), 200);
 });
+await server.connect(new StdioServerTransport());

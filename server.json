@@ -1,0 +1,21 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.kriskraw80/alexa-mcp-server",
+  "description": "Control Amazon Alexa devices and services — Echo speakers, smart home, lists, reminders, routines",
+  "repository": {
+    "url": "https://github.com/kriskraw80/alexa-mcp-server",
+    "source": "github"
+  },
+  "version": "1.1.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "alexa-mcp-server",
+      "version": "1.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": []
+    }
+  ]
+}

@@ -1,3 +1,26 @@
+2026-12-30  Built 1.1.0 and the Claude plugin voice-home-control (not published or submitted)
+  - Decision (Kris): local plugin for the public, no server1 version for now
+  - Sign-in window opens by itself (Chrome or Edge); saved login is encrypted; new sign_in, sign_in_status, sign_out tools
+  - Fixed: lists, smart home discovery, routines, announce on all, stop, new users asked for a Client ID, npx command name
+  - Server instructions tell Claude to fetch fresh data for every request (Kris: never save device or other lists)
+  - Removed: door lock/unlock (unverified), landing page on port 3000, cookie-auth.ts, unused ws and node-fetch
+  - Restored README.md and LICENSE, which mcp-publisher's zip had overwritten (npm 1.0.2 still shows the wrong ones)
+
+2026-12-30  Checked the rules for Anthropic's connector directory (no code changed)
+  - Not listed there; CLAUDE.md now has the rules, the submit link and the alexa.kriskraw.com DNS state
+  - Corrected the published npm version in CLAUDE.md (1.0.2, not 1.0.0)
+
+2026-12-30  Published to MCP Server Registry
+  - Registered as io.github.kriskraw80/alexa-mcp-server
+  - Used mcp-publisher CLI (GitHub releases binary) with GitHub device code auth
+
+2026-12-30  Published to npm as alexa-mcp-server (v1.0.0 → 1.0.2)
+  - npm user: kriskraw, public package
+  - v1.0.1 added mcpName field for registry compatibility
+  - v1.0.2 final publish with all metadata
+  - GitHub repo created: github.com/kriskraw80/alexa-mcp-server (private)
+  - Initial commit pushed with full source
+
 2026-12-30  CDP-based cookie auth (replacing proxy and manual DevTools flows)
   - Rewrote cookie-auth.ts: launches real Chrome window via --remote-debugging-port,
     user signs in on Amazon's actual page, cookies captured via CDP Network.getAllCookies

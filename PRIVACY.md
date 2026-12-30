@@ -1,40 +1,27 @@
-# Privacy Policy — Alexa MCP Server
+# Privacy Policy
 
-## Overview
+This policy covers the `alexa-mcp-server` npm package and the Voice Home Control plugin for Claude. Both run entirely on your own computer.
 
-Alexa MCP Server is an open-source tool that connects Claude AI to your Amazon Alexa account. This policy explains what data is accessed and how it is handled.
+## What we collect
 
-## Data Collection
+Nothing. The developer runs no server for this software and receives no data from it. There are no analytics and no tracking.
 
-**We do not collect, store, or transmit any user data to third parties.**
+## What the software uses on your computer
 
-All data flows directly between:
-- Your local machine (where this MCP server runs)
-- Amazon's official Alexa APIs
+- **Your Amazon session cookies.** You sign in on Amazon's own page in a temporary browser window. The software never sees your password. It saves the session cookies Amazon issues in `.alexa-mcp/session.json` in your home folder. They are encrypted with Windows data protection on Windows and with a key held in Keychain on macOS. On Linux the file is not encrypted, but only your user account can read it. These cookies give access to your Amazon account, so protect them like a password.
+- **Your Alexa information**, such as devices, lists, reminders, timers, routines and what is playing. It is fetched when you ask for it and is not saved by this software.
 
-## Data Accessed
+## Where information goes
 
-When you authorize this application, it may access:
-- Your Alexa device list and device states
-- Your Alexa shopping and to-do lists
-- Your reminders and timers
-- Your Alexa routines
+- **Amazon:** requests go to `www.amazon.com` and `alexa.amazon.com`. Amazon's privacy notice applies.
+- **Claude:** results are returned to the Claude app you are using so it can answer you. Anthropic's privacy policy applies.
 
-This data is used only to fulfill your requests through Claude AI and is not stored beyond the current session.
+Nothing is sent to anyone else.
 
-## Credentials
+## Deleting your information
 
-Your Amazon OAuth credentials (Client ID, Client Secret, and refresh token) are stored locally on your machine at `~/.alexa-mcp/config.json`. They are never transmitted to any server other than Amazon's authentication endpoints.
-
-## Revoking Access
-
-You can revoke this application's access at any time:
-1. Go to [Amazon Login & Security](https://www.amazon.com/ap/adam)
-2. Find "Login with Amazon" or "Apps & Services"
-3. Remove the application
-
-You can also delete the local config file at `~/.alexa-mcp/config.json`.
+Ask Claude to sign out of Alexa, or delete the `.alexa-mcp` folder in your home folder. To end the session at Amazon as well, use "Sign out everywhere" in your Amazon account settings.
 
 ## Contact
 
-For questions or concerns, please open an issue on the [GitHub repository](https://github.com/kriskraw/alexa-mcp-server).
+Open an issue at [https://github.com/kriskraw80/alexa-mcp-server/issues](https://github.com/kriskraw80/alexa-mcp-server/issues).

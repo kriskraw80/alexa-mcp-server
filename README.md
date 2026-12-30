@@ -2,6 +2,18 @@
 
 An MCP (Model Context Protocol) server that lets Claude AI control your Amazon Alexa devices and services. Control smart home devices, make announcements, manage lists, set reminders, and more — all through natural language in Claude.
 
+## Quick install (Claude Code)
+
+Install it as a plugin:
+
+```
+/plugin install voice-home-control --marketplace kriskraw80/alexa-mcp-server
+```
+
+Then ask Claude "What Echo devices do I have?" and sign in to Amazon in the window that opens. The plugin works in Claude Code, the Code tab of the Claude desktop app, and Cowork running on your own computer. See the [plugin README](plugin/README.md) for what it runs, reads and sends.
+
+To use the npm package instead, see [Setup](#setup). Install one or the other, not both.
+
 ## Features
 
 | Category | Tools |

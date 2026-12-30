@@ -1,3 +1,7 @@
+2026-12-30  Published npm 1.1.0 (public install checked)
+  - MCP Registry update to 1.1.0 waits on a new publisher sign-in
+  - Kris confirmed the plugin's Amazon sign-in works
+
 2026-12-30  Built 1.1.0 and the Claude plugin voice-home-control (not published or submitted)
   - Decision (Kris): local plugin for the public, no server1 version for now
   - Sign-in window opens by itself (Chrome or Edge); saved login is encrypted; new sign_in, sign_in_status, sign_out tools

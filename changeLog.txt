@@ -1,0 +1,19 @@
+2026-12-30  CDP-based cookie auth (replacing proxy and manual DevTools flows)
+  - Rewrote cookie-auth.ts: launches real Chrome window via --remote-debugging-port,
+    user signs in on Amazon's actual page, cookies captured via CDP Network.getAllCookies
+  - Amazon-orange styled landing page at localhost:3000 with "Sign in with Amazon" button
+  - Added `ws` dependency for WebSocket CDP communication
+  - Tested end-to-end: 22 cookies captured, 16 Alexa devices listed successfully
+  - Replaced earlier proxy approach (Amazon's page didn't render properly through proxy)
+
+2026-12-30  Initial project creation
+  - Created Alexa MCP server project (TypeScript, MCP SDK)
+  - Set up LWA Security Profile "Voice Assistant MCP Bridge" on Amazon Developer Console
+  - Created Alexa Smart Home Skill "MCP Bridge" with Send Alexa Events permission
+  - Implemented OAuth auth flow (auth.ts) — works with `profile` scope
+  - Discovered official Alexa API cannot control devices from external apps; pivoted to dual approach:
+    official API for lists/reminders + unofficial cookie-based web API for device control
+  - Built alexa-web-client.ts (cookie-based client for alexa.amazon.com endpoints)
+  - Added `--cookies` mode to auth CLI for cookie capture via browser DevTools
+  - Rewrote index.ts (MCP server) to use web client for all 20 tools
+  - Created CLAUDE.md, README.md, LICENSE (MIT), PRIVACY.md

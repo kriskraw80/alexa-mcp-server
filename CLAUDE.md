@@ -43,7 +43,7 @@ Any tool call without a valid session opens the sign-in window and returns at on
 
 ## Distribution
 
-- **npm**: published as `alexa-mcp-server@1.1.0` (public, npm user `kriskraw`). `npm publish` needs Kris's two-factor approval in a browser, so she runs it
+- **npm**: published as `alexa-mcp-server@1.1.0` (public, npm user `kriskraw`). `npm publish` needs Kris's two-factor approval in a browser, so she runs it. After a release the signed-out npm page can show the old version for up to 4 hours
 - **GitHub**: [https://github.com/kriskraw80/alexa-mcp-server](https://github.com/kriskraw80/alexa-mcp-server) (**public**: everything committed here, including these notes, is visible to anyone)
 - **MCP Registry**: published as `io.github.kriskraw80/alexa-mcp-server` at [https://registry.modelcontextprotocol.io](https://registry.modelcontextprotocol.io). Lists 1.1.0 as latest. To update: `mcp-publisher login github`, then `publish` straight after (the sign-in expires quickly)
 - **Anthropic directory (claude.ai connectors)**: NOT listed. Submit at [https://claude.ai/directory/manage](https://claude.ai/directory/manage). Rules ([policy](https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy), [connector submission](https://claude.com/docs/connectors/building/submission), [plugin submission](https://claude.com/docs/plugins/submit)):
@@ -57,7 +57,6 @@ Any tool call without a valid session opens the sign-in window and returns at on
 ## Gotchas
 
 - `at-main` and the other captured cookies are httpOnly, so a web page cannot read them; a hosted version would need users to hand over their full Amazon session
-
 - Amazon's official Alexa APIs are designed for the Alexa ecosystem to control third-party devices, NOT for third parties to control Alexa — all community tools use unofficial cookie-based approaches
 - Alexa-specific OAuth scopes (`alexa::household:lists:read`, etc.) require a Custom Skill + Lambda; they fail with "unknown scope" on a plain LWA Security Profile
 - Security Profile names cannot contain "Alexa" or "Amazon" (reserved keywords)

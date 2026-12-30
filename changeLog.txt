@@ -1,3 +1,6 @@
+2026-12-30  Session close: plugin install line added to README; open work moved to ToDo.md
+  - npm's website keeps signed-out pages for up to 4 hours after a release; /v/<version> shows the new one at once
+
 2026-12-30  MCP Registry listing updated to 1.1.0
   - Eligibility question emailed to Anthropic (Kris); plugin not submitted, waiting for the answer
 

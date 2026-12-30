@@ -44,7 +44,7 @@ Any tool call without a valid session opens the sign-in window and returns at on
 ## Distribution
 
 - **npm**: published as `alexa-mcp-server@1.1.0` (public, npm user `kriskraw`). `npm publish` needs Kris's two-factor approval in a browser, so she runs it
-- **GitHub**: [https://github.com/kriskraw80/alexa-mcp-server](https://github.com/kriskraw80/alexa-mcp-server) (private)
+- **GitHub**: [https://github.com/kriskraw80/alexa-mcp-server](https://github.com/kriskraw80/alexa-mcp-server) (**public**: everything committed here, including these notes, is visible to anyone)
 - **MCP Registry**: published as `io.github.kriskraw80/alexa-mcp-server` at [https://registry.modelcontextprotocol.io](https://registry.modelcontextprotocol.io). The live entry still points to npm 1.0.2; `server.json` is ready for 1.1.0 (`mcp-publisher login github`, then `publish` straight after)
 - **Anthropic directory (claude.ai connectors)**: NOT listed. Submit at [https://claude.ai/directory/manage](https://claude.ai/directory/manage). Rules ([policy](https://support.claude.com/en/articles/13145358-anthropic-software-directory-policy), [connector submission](https://claude.com/docs/connectors/building/submission), [plugin submission](https://claude.com/docs/plugins/submit)):
   - Policy 3.F: developers must verify they own or control any API endpoint the software connects to. Amazon's private Alexa API does not meet this; the pages do not mention unofficial APIs or cookie auth by name.

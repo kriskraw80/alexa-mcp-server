@@ -1,3 +1,6 @@
+2026-12-30  Made the GitHub repo public (Kris)
+  - History scanned for secrets first; plugin install from GitHub checked
+
 2026-12-30  Published npm 1.1.0 (public install checked)
   - MCP Registry update to 1.1.0 waits on a new publisher sign-in
   - Kris confirmed the plugin's Amazon sign-in works

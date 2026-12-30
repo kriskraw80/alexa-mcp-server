@@ -1,3 +1,6 @@
+2026-12-30  MCP Registry listing updated to 1.1.0
+  - Eligibility question emailed to Anthropic (Kris); plugin not submitted, waiting for the answer
+
 2026-12-30  Made the GitHub repo public (Kris)
   - History scanned for secrets first; plugin install from GitHub checked
 
